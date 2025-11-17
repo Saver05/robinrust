@@ -3,6 +3,7 @@
 //! This module exposes helpers to query trading pairs and holdings, list and
 //! create crypto orders, and cancel existing orders. All functions rely on
 //! authenticated requests built via the `auth` module.
+use thiserror::Error;
 
 use crate::auth::Robinhood;
 use reqwest::Client;
@@ -357,18 +358,47 @@ pub struct CreateCryptoOrderResponse{
     pub stop_limit_order_config: Option<StopLimitOrderConfig>,
 }
 
+
+
+#[derive(Error, Debug)]
+pub enum CryptoOrderError {
+    #[error("Request failed: {0}")]
+    Reqwest(#[from] reqwest::Error),
+
+    #[error("Failed to parse Robinhood response: {message}")]
+    Parse {
+        message: String,
+        #[source]
+        source: serde_json::Error,
+    },
+}
 /// Create a new crypto order with the provided parameters.
-pub async fn create_crypto_order(rh: &Robinhood, param: CreateCyptoOrderParams) -> Result<CreateCryptoOrderResponse, reqwest::Error>{
+pub async fn create_crypto_order(
+    rh: &Robinhood,
+    param: CreateCyptoOrderParams,
+) -> Result<CreateCryptoOrderResponse, CryptoOrderError> {
     let path = "/api/v1/crypto/trading/orders/";
-    let headers = rh.auth_headers(&path, "POST", &serde_json::to_string(&param).unwrap());
+    let body = serde_json::to_string(&param).unwrap();
+    let headers = rh.auth_headers(&path, "POST", &body);
+
     let client = Client::new();
     let resp = client
         .post(format!("https://trading.robinhood.com{path}"))
+        .header("Content-Type", "application/json")
         .headers(headers)
-        .json(&param)
+        .body(body)
         .send()
-        .await?.json::<CreateCryptoOrderResponse>().await?;
-    Ok(resp)
+        .await?;
+
+    let text = resp.text().await?;
+
+    match serde_json::from_str::<CreateCryptoOrderResponse>(&text) {
+        Ok(parsed) => Ok(parsed),
+        Err(e) => Err(CryptoOrderError::Parse {
+            message: text,
+            source: e,
+        }),
+    }
 }
 
 
@@ -424,7 +454,6 @@ async fn test_create_cancel_crypto_order(){
         }
     }
 }
-
 
 
 

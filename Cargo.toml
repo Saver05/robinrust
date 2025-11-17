@@ -1,6 +1,6 @@
 [package]
 name = "robinrust"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2024"
 
 # New / missing metadata you should add:
@@ -24,3 +24,4 @@ rust_decimal = { version = "1.38.0", features = ["serde", "serde-with-float", "s
 typed-builder = "0.22.0"
 serde_json = "1.0.145"
 uuid = {version =  "1.18.1", features = ["v4"] }
+thiserror = "2.0.17"
